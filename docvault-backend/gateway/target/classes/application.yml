@@ -1,0 +1,102 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: docvault-gateway
+
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:5432/${POSTGRES_DB:docvault}
+    username: ${POSTGRES_USER:docvault}
+    password: ${POSTGRES_PASSWORD:docvault123}
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: 6379
+      password: ${REDIS_PASSWORD:}
+      timeout: 3000ms
+
+  cloud:
+    gateway:
+      default-filters:
+        - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials
+      globalcors:
+        corsConfigurations:
+          '[/**]':
+            allowedOriginPatterns: "*"
+            allowedMethods: "*"
+            allowedHeaders: "*"
+            allowCredentials: true
+      routes:
+        # Documents, versions, presigned, categories, departments all on documents service
+        - id: documents-service
+          uri: http://${DOCUMENTS_HOST:localhost}:8081
+          predicates:
+            - Path=/api/documents/**, /api/versions/**, /api/presigned/**, /api/categories/**, /api/departments/**
+          filters:
+            - JwtAuthFilter
+
+        - id: comments-service
+          uri: http://${COMMENTS_HOST:localhost}:8082
+          predicates:
+            - Path=/api/comments/**
+          filters:
+            - JwtAuthFilter
+
+        - id: esb-service
+          uri: http://${ESB_HOST:localhost}:8083
+          predicates:
+            - Path=/api/events/**, /api/notifications/**
+          filters:
+            - JwtAuthFilter
+
+        - id: ai-service
+          uri: http://${AI_HOST:localhost}:8085
+          predicates:
+            - Path=/api/ai/**
+          filters:
+            - JwtAuthFilter
+
+# C1/C2: JWT configuration
+jwt:
+  secret: ${JWT_SECRET:docvault-super-secret-key-minimum-32-chars-long-2024}
+  expiration-ms: 3600000   # 1 hour — C1 reflection answer
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,env,loggers,gateway
+  endpoint:
+    health:
+      show-details: always
+    gateway:
+      enabled: true
+  info:
+    env:
+      enabled: true
+
+info:
+  app:
+    name: DocVault Gateway
+    version: 1.0.0
+    description: >
+      API Gateway with JWT Auth (C1/C2), rate limiting,
+      department-based routing (C3), and request routing.
+    jwt-algorithm: HS256
+    token-expiry-seconds: 3600
+
+logging:
+  level:
+    com.docvault: DEBUG
+    org.springframework.cloud.gateway: INFO
